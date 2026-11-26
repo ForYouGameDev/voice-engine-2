@@ -1,0 +1,67 @@
+"""Runs generation off the UI thread. One worker = one job; UI prevents duplicates."""
+from __future__ import annotations
+import threading, time
+from pathlib import Path
+from PySide6.QtCore import QThread, Signal
+from ..core.audio_pipeline import generate_audio, GenSettings, GenerationError
+from ..core.hardware_detection import detect
+from ..core.resource_manager import build_plan
+from ..engines.engine_registry import get_adapter
+from ..engines.base_adapter import Cancelled, EngineError
+from ..audio.audio_export import export_audio
+from ..text.pronunciation import PronunciationDict
+
+
+class GenerationWorker(QThread):
+    progress = Signal(int, int, str)
+    finished_ok = Signal(str, dict)
+    failed = Signal(str)
+    cancelled = Signal()
+
+    def __init__(self, cfg, text: str, engine_id: str, voice: str | None, settings: GenSettings,
+                 out_dir: Path, pron_path: Path | None = None):
+        super().__init__()
+        self.cfg, self.text, self.engine_id, self.voice = cfg, text, engine_id, voice
+        self.settings, self.out_dir, self.pron_path = settings, out_dir, pron_path
+        self._cancel = threading.Event(); self._adapter = None
+
+    def request_cancel(self):
+        self._cancel.set()
+        if self._adapter: self._adapter.cancel()
+
+    def run(self):
+        adapter = None
+        try:
+            hw = detect(); plan = build_plan(self.cfg.ram_profile, self.cfg.power_mode, hw, self.cfg.custom)
+            self.settings.chunk_chars = min(self.settings.chunk_chars, plan.chunk_chars)
+            if hw.ram_available_mb is not None and hw.ram_available_mb < 700:
+                raise GenerationError("Not enough free RAM (<700 MB). Close other apps and retry.")
+            adapter = self._adapter = get_adapter(self.engine_id, self.cfg.models_path,
+                                                  "cuda" if plan.use_gpu else "cpu", plan.threads)
+            need = adapter.get_memory_estimate()
+            if need > plan.memory_budget_mb:
+                raise GenerationError(f"{adapter.name} needs about {need} MB but your current budget is "
+                                      f"{plan.memory_budget_mb} MB (RAM profile / free memory). Pick a larger "
+                                      f"profile, close other apps, or use a lighter engine.")
+            self.progress.emit(0, 1, "Loading model…")
+            adapter.initialize(self.voice)
+            pron = PronunciationDict(self.pron_path) if self.pron_path else None
+            res = generate_audio(self.text, adapter, self.settings, cancel=self._cancel, pron=pron,
+                                 progress=lambda d, t, s: self.progress.emit(d, t, s))
+            path = self.out_dir / time.strftime("voice_%Y%m%d_%H%M%S.wav")
+            export_audio(path, res.audio, res.sr)
+            self.finished_ok.emit(str(path), {"duration": res.duration_s, "elapsed": res.elapsed_s,
+                                              "rtf": res.rtf, "chunks": res.chunks,
+                                              "warnings": res.warnings + plan.warnings})
+        except Cancelled:
+            self.cancelled.emit()
+        except MemoryError:
+            self.failed.emit("Out of memory. Choose a lower RAM profile / smaller chunks and retry.")
+        except (GenerationError, EngineError, OSError, ValueError) as e:
+            self.failed.emit(str(e))
+        except Exception as e:  # never die silently
+            self.failed.emit(f"Unexpected error: {type(e).__name__}: {e}")
+        finally:
+            if adapter:
+                try: adapter.unload()
+                except Exception: pass
