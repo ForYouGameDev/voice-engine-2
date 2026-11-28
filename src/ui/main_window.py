@@ -10,14 +10,22 @@ from ..core.resource_manager import build_plan, PROFILES
 from .studio_page import StudioPage
 
 QSS = """
-* { font-family: 'Segoe UI'; font-size: 13px; color: #e6e6ef; }
-QMainWindow, QWidget#page { background: #1c1d22; }
-QListWidget { background: #17181c; border: none; padding: 8px; outline: 0; }
+* { font-family: 'Segoe UI'; font-size: 13px; color: #111111; }
+QMainWindow, QWidget { background: #f4f5f7; }
+QListWidget { background: #e6e8ee; border: none; padding: 8px; outline: 0; }
 QListWidget::item { padding: 10px 12px; border-radius: 6px; }
-QListWidget::item:selected { background: #3a3f7a; }
-QComboBox { background: #26272e; border: 1px solid #34363f; padding: 4px 8px; border-radius: 6px; }
+QListWidget::item:selected { background: #c9d3ff; color: #000000; }
+QPlainTextEdit, QLineEdit { background: #ffffff; color: #000000; border: 1px solid #b8bcc8; border-radius: 6px; padding: 6px; }
+QComboBox { background: #ffffff; color: #000000; border: 1px solid #b8bcc8; padding: 4px 8px; border-radius: 6px; }
+QComboBox QAbstractItemView { background: #ffffff; color: #000000; selection-background-color: #c9d3ff; selection-color: #000000; }
+QPushButton { background: #ffffff; color: #000000; border: 1px solid #9aa0b0; border-radius: 6px; padding: 6px 14px; }
+QPushButton:hover { background: #e9ecff; }
+QPushButton:disabled { color: #888888; background: #ececf0; }
+QProgressBar { border: 1px solid #b8bcc8; border-radius: 6px; text-align: center; color: #000000; background: #ffffff; }
+QProgressBar::chunk { background: #7c8cff; border-radius: 5px; }
 QLabel#h1 { font-size: 20px; font-weight: 600; }
-QLabel#warn { color: #f0b429; }
+QLabel#warn { color: #8a4b00; }
+QMessageBox QLabel { color: #000000; }
 """
 PAGES = [("Studio", 2), ("Voice Cloning", 3), ("Voice Library", 6), ("Emotion Lab", 4),
          ("Batch Studio", 6), ("History", 6), ("Model Manager", 2), ("Performance", 7),

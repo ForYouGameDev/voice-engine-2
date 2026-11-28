@@ -1,10 +1,11 @@
 """App configuration: JSON-backed, atomic writes, safe defaults."""
 from __future__ import annotations
-import json, os, tempfile
+import json, os, sys, tempfile
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+# Frozen (PyInstaller) build: app folder = folder of the .exe, not the bundled source path.
+ROOT = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
 
 
 def default_data_dir() -> Path:

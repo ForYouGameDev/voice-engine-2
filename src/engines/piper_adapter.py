@@ -2,7 +2,7 @@
 Supports both CLI flavours (old '--output_file/--length_scale', new '--output-file/--length-scale').
 LIMITATION: CLI reloads the (small) voice per chunk. Not verified against real Piper in the dev sandbox."""
 from __future__ import annotations
-import json, shutil, subprocess, tempfile, time, wave
+import json, shutil, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 import numpy as np
 from .base_adapter import (BaseTTSAdapter, Capabilities, EngineError, EngineNotInstalled, Cancelled)
@@ -11,6 +11,9 @@ from .base_adapter import (BaseTTSAdapter, Capabilities, EngineError, EngineNotI
 def find_exe(models_dir: Path) -> str | None:
     for n in ("piper.exe", "piper"):
         p = models_dir / "piper" / n
+        if p.exists(): return str(p)
+    for n in ("piper.exe", "piper"):  # pip-installed piper-tts inside the venv
+        p = Path(sys.executable).parent / n
         if p.exists(): return str(p)
     return shutil.which("piper")
 

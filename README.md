@@ -40,3 +40,21 @@ Test mode without any model: set `LVS_TEST_MODE=1` (adds a tone engine, no speec
 - Not offered: Sarcastic (no engine supports it reliably), true whisper phonation (Whisper = quiet delivery).
 - Preset values are hand-picked starting points, not yet tuned by listening tests. Chatterbox code has NOT been run in the dev sandbox.
 - Tags `[Whisper softly]`, `[Excited]`, `[Pause]`, ... are never spoken.
+
+## Hinglish (Roman Hindi)
+Choose Language = hinglish (Text handling switches to "Hinglish -> Hindi voice") or pick it manually.
+Roman words are converted to Devanagari (dictionary of ~400 common Hinglish words/English loanwords + rule-based fallback), then read by the Hindi voice.
+Limits: unknown names and English words can be mispronounced -> add them to the pronunciation dictionary (`pronunciation.json`, e.g. "Rahul": "राहुल"). ALL-CAPS short words (AI, USA) are spelled out.
+
+## Quick Hindi voice setup (Piper)
+    pip install piper-tts
+    # voices go here:  %LOCALAPPDATA%\LocalVoiceStudio\models\piper\voices\
+Hindi voices in the Piper voice collection: hi_IN pratham / priyamvada / rohan (medium, ~60 MB each).
+Licence note: pratham's weights are MIT but its dataset licence is reported as CC BY-NC-SA 4.0 -> treat output as non-commercial unless you verify otherwise.
+
+## Windows .exe via GitHub Actions
+Every push to `main` builds: `LocalVoiceStudio-Setup.exe` (installer) and `LocalVoiceStudio-Portable.zip`
+(Actions -> run -> Artifacts). Pushing a tag `v0.1.0` also attaches both to a GitHub Release.
+CI smoke-tests the built exe headlessly (`LocalVoiceStudio.exe --selftest out.txt`).
+The exe is unsigned: Windows SmartScreen may warn ("More info" -> "Run anyway"); some antivirus tools flag PyInstaller apps.
+Models are NOT bundled: add Piper + a voice separately (see above).

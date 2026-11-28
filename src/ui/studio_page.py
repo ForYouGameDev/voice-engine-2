@@ -40,7 +40,12 @@ class StudioPage(QWidget):
         self.voice = QComboBox(); form.addRow("Engine / voice", self.voice)
         self.lang = QComboBox(); self.lang.addItems(["hi", "en", "hinglish"]); self.lang.setCurrentText(cfg.language)
         form.addRow("Language", self.lang)
-        self.mode = QComboBox(); self.mode.addItems(["normalize", "preserve"]); form.addRow("Text handling", self.mode)
+        self.mode = QComboBox()
+        self.mode.addItem("Normalize (Hindi / English text)", "normalize")
+        self.mode.addItem("Hinglish (Roman) -> Hindi voice", "hinglish_to_hindi")
+        self.mode.addItem("Preserve text as written", "preserve")
+        form.addRow("Text handling", self.mode)
+        self.lang.currentTextChanged.connect(self.on_lang)
         self.speed = Slider(0.6, 1.5, 1.0); form.addRow("Speed", self.speed)
         self.vol = Slider(0.2, 1.2, 1.0); form.addRow("Volume", self.vol)
         self.spause = Slider(0, 1500, 350, 1, "{:.0f} ms"); form.addRow("Sentence pause", self.spause)
@@ -100,6 +105,11 @@ class StudioPage(QWidget):
             self.voice.addItem("No engine installed (see README)", None)
         self.update_cap()
 
+    def on_lang(self, lang):
+        want = "hinglish_to_hindi" if lang == "hinglish" else "normalize"
+        cur = self.mode.currentData()
+        if cur != "preserve" and cur != want: self.mode.setCurrentIndex(self.mode.findData(want))
+
     def update_cap(self):
         sel = self.voice.currentData()
         if not sel: self.cap.setText(""); return
@@ -116,7 +126,7 @@ class StudioPage(QWidget):
         if not text.strip(): QMessageBox.information(self, "Empty", "Please enter some text."); return
         s = GenSettings(language=self.lang.currentText(), speed=self.speed.value(), volume=self.vol.value(),
                         sentence_pause_ms=int(self.spause.value()), paragraph_pause_ms=int(self.ppause.value()),
-                        text_mode=self.mode.currentText(), emotion=self.emo.currentText(),
+                        text_mode=self.mode.currentData(), emotion=self.emo.currentText(),
                         intensity=int(self.inten.value()),
                         story_preset="" if self.story.currentIndex() == 0 else self.story.currentText())
         self.worker = GenerationWorker(self.cfg, text, sel[0], sel[1], s, self.data / "outputs", self.data / "pronunciation.json")

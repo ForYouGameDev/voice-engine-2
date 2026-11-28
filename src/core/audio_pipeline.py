@@ -10,6 +10,7 @@ from ..text.chunker import chunk_text
 from ..text.emotion_parser import parse_directives
 from ..text.emotions import resolve, STORY_PRESETS, EmotionParams
 from ..text.pronunciation import PronunciationDict
+from ..text.hinglish import romanize_to_devanagari
 from ..audio.stitching import stitch, normalize_peak, silence
 
 
@@ -24,7 +25,7 @@ class GenSettings:
     sentence_pause_ms: int = 350
     paragraph_pause_ms: int = 700
     clause_pause_ms: int = 120
-    text_mode: str = "normalize"   # normalize | preserve
+    text_mode: str = "normalize"   # normalize | preserve | hinglish_to_hindi (Roman Hindi -> Devanagari)
     use_directives: bool = True
     chunk_chars: int = 200
     crossfade_ms: int = 8
@@ -45,7 +46,9 @@ class GenResult:
 
 def plan_jobs(text: str, s: GenSettings, pron: PronunciationDict | None = None):
     segs, warns = parse_directives(text, s.use_directives)
-    opts = NormalizeOptions(mode=s.text_mode, lang=s.language if s.language in ("hi", "en") else "hinglish")
+    h2h = s.text_mode == "hinglish_to_hindi"
+    opts = (NormalizeOptions(mode="normalize", lang="hi") if h2h else
+            NormalizeOptions(mode=s.text_mode, lang=s.language if s.language in ("hi", "en") else "hinglish"))
     emo, inten = s.emotion, s.intensity
     if s.story_preset:
         if s.story_preset not in STORY_PRESETS: raise GenerationError(f"Unknown storytelling preset '{s.story_preset}'")
@@ -60,7 +63,8 @@ def plan_jobs(text: str, s: GenSettings, pron: PronunciationDict | None = None):
         try: ep = resolve(name, seg.effect.intensity if seg.effect.emotion else inten, s.custom_emotion)
         except KeyError as e: raise GenerationError(str(e))
         t = normalize(seg.text, opts)
-        if pron: t = pron.apply(t)
+        if pron: t = pron.apply(t)       # user overrides first (e.g. Rahul -> राहुल)
+        if h2h: t = romanize_to_devanagari(t)
         style = {"exaggeration": ep.exaggeration, "cfg_weight": ep.cfg_weight, "temperature": ep.temperature}
         for c in chunk_text(t, s.chunk_chars):
             jobs.append(("speech", c.text, int(base_pm[c.pause_after] * ep.pause_mul),
