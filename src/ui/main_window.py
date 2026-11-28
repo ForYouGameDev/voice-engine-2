@@ -8,6 +8,7 @@ from ..core import config as cfgmod
 from ..core.hardware_detection import detect, suggest_ram_profile
 from ..core.resource_manager import build_plan, PROFILES
 from .studio_page import StudioPage
+from .model_manager_page import ModelManagerPage
 
 QSS = """
 * { font-family: 'Segoe UI'; font-size: 13px; color: #111111; }
@@ -61,7 +62,7 @@ class Dashboard(QWidget):
 
     def refresh(self):
         hw = detect(); p = build_plan(self.cfg.ram_profile, self.cfg.power_mode, hw, self.cfg.custom)
-        self.lbl["engine"].setText(self.cfg.default_engine or "None installed (Model Manager: later phase)")
+        self.lbl["engine"].setText(self.cfg.default_engine or "None installed: open Model Manager")
         if hw.ram_total_mb:
             self.lbl["ram"].setText(f"{hw.ram_available_mb} MB free of {hw.ram_total_mb} MB "
                                     f"(suggested profile: {suggest_ram_profile(hw.ram_total_mb)} GB)")
@@ -85,7 +86,10 @@ class MainWindow(QMainWindow):
         for name, phase in PAGES:
             self.nav.addItem(name)
             if name == "Studio":
-                self.stack.addWidget(StudioPage(cfg)); continue
+                self.studio = StudioPage(cfg); self.stack.addWidget(self.studio); continue
+            if name == "Model Manager":
+                mm = ModelManagerPage(cfg); self.stack.addWidget(mm)
+                mm.changed.connect(self.studio.refresh_voices); continue
             w = QWidget(); w.setObjectName("page")
             l = QVBoxLayout(w); l.setAlignment(Qt.AlignCenter)
             l.addWidget(QLabel(f"{name}: not implemented yet (planned Phase {phase})"))

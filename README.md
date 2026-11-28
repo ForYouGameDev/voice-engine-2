@@ -58,3 +58,9 @@ Every push to `main` builds: `LocalVoiceStudio-Setup.exe` (installer) and `Local
 CI smoke-tests the built exe headlessly (`LocalVoiceStudio.exe --selftest out.txt`).
 The exe is unsigned: Windows SmartScreen may warn ("More info" -> "Run anyway"); some antivirus tools flag PyInstaller apps.
 Models are NOT bundled: add Piper + a voice separately (see above).
+
+## Model Manager (in the app)
+Sidebar -> Model Manager: install the **Piper engine** and **Hindi voices** (pratham / priyamvada / rohan) with one click.
+Nothing downloads without your confirmation (source URL, size, licence and target folder are shown first).
+Only https downloads from github.com / huggingface.co; resumable, cancellable, retry = press Install again. Folder can be changed.
+Integrity: size match + readable config only (no published hashes are checked). Chatterbox is not offered here (multi-GB): manual setup above.

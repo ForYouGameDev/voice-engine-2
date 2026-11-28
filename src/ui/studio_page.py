@@ -102,7 +102,7 @@ class StudioPage(QWidget):
                 for v in piper_adapter.list_voices(self.cfg.models_path): self.voice.addItem(f"Piper · {v.stem}", ("piper", v.stem))
             else: self.voice.addItem(e.name, (e.id, None))
         if not self.voice.count():
-            self.voice.addItem("No engine installed (see README)", None)
+            self.voice.addItem("No engine installed (open Model Manager)", None)
         self.update_cap()
 
     def on_lang(self, lang):
@@ -121,7 +121,7 @@ class StudioPage(QWidget):
     def generate(self):
         if self.worker and self.worker.isRunning(): return  # no duplicate tasks
         sel = self.voice.currentData()
-        if not sel: QMessageBox.information(self, "No engine", "Install Piper and a Hindi voice first (README)."); return
+        if not sel: QMessageBox.information(self, "No engine", "Open Model Manager and install the Piper engine and a Hindi voice first."); return
         text = self.edit.toPlainText()
         if not text.strip(): QMessageBox.information(self, "Empty", "Please enter some text."); return
         s = GenSettings(language=self.lang.currentText(), speed=self.speed.value(), volume=self.vol.value(),
