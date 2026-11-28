@@ -42,6 +42,13 @@ CATALOG: list[CatalogItem] = [
                 "the asset name changed: use the manual steps in the README.",
                 extract_zip=True, check_path="piper/piper.exe"),
     _voice("pratham", "male"), _voice("priyamvada", "female"), _voice("rohan", "male"),
+    CatalogItem("piper-voice-en-ljspeech", "English voice: ljspeech (female, US)", "voice",
+                (FileSpec("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx",
+                          "piper/voices/en_US-ljspeech-medium.onnx"),
+                 FileSpec("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json",
+                          "piper/voices/en_US-ljspeech-medium.onnx.json")),
+                "≈ 60 MB", "Listed as public domain (LJ Speech) by a third-party voice index; check the voice's MODEL_CARD.",
+                "Used for English words inside Hindi text (mixed mode)."),
 ]
 
 

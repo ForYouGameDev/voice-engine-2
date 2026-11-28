@@ -34,3 +34,18 @@ def normalize_peak(a: np.ndarray, target_db: float = -1.0, max_gain_db: float = 
     if peak < 1e-6: return a
     gain = min(10 ** (target_db / 20) / peak, 10 ** (max_gain_db / 20))
     return a * gain
+
+
+def resample_linear(a: np.ndarray, sr_in: int, sr_out: int) -> np.ndarray:
+    """Simple linear resampler (adequate for speech at close rates, e.g. 22.05k -> 16k)."""
+    if sr_in == sr_out or a.size == 0: return a
+    n = int(round(a.size * sr_out / sr_in))
+    return np.interp(np.linspace(0, a.size - 1, n), np.arange(a.size), a).astype(np.float32)
+
+
+def match_rms(a: np.ndarray, target: float = 0.08, max_gain_db: float = 12.0) -> np.ndarray:
+    """Even out loudness between two different voices."""
+    rms = float(np.sqrt(np.mean(a ** 2))) if a.size else 0.0
+    if rms < 1e-5: return a
+    g = max(10 ** (-max_gain_db / 20), min(10 ** (max_gain_db / 20), target / rms))
+    return a * g

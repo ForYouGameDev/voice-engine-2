@@ -64,3 +64,19 @@ Sidebar -> Model Manager: install the **Piper engine** and **Hindi voices** (pra
 Nothing downloads without your confirmation (source URL, size, licence and target folder are shown first).
 Only https downloads from github.com / huggingface.co; resumable, cancellable, retry = press Install again. Folder can be changed.
 Integrity: size match + readable config only (no published hashes are checked). Chatterbox is not offered here (multi-GB): manual setup above.
+
+## English words inside Hindi (mixed voices)
+A Hindi voice cannot pronounce English well. Text handling -> **Mixed: Hindi voice + English voice**:
+Devanagari and known Roman-Hindi words go to the Hindi voice, other Latin words go to an English Piper voice
+(install "English voice: ljspeech" in Model Manager, then pick it in Studio). Voices are matched in loudness and sample rate.
+Without an English voice the app falls back to converting English words to Devanagari (less accurate, warning shown).
+Unknown names/Hindi words in Roman letters are treated as English: add them with "Add pronunciation…".
+Switching voices mid-sentence can sound slightly uneven; this is a limit of using two separate voices.
+
+## Storytelling (Mahabharat etc.)
+Pick a Storytelling preset (e.g. "Mahabharat Storytelling"): the text is read sentence by sentence and each sentence is delivered by its role:
+narration, dialogue (in quotes), question, exclamation (!), suspense (... / —): small changes in intensity, speed and pause length.
+"Natural variation" adds +/-3% speed between sentences so the rhythm is not metronomic (untick to turn it off).
+Piper gets extra pitch/rhythm variability (noise_scale / noise_w); Chatterbox gets real exaggeration/cfg control.
+Piper still has NO emotion model: for truly emotional delivery use Chatterbox (heavy on CPU; check RAM first).
+Sample script: `samples/mahabharat_abhimanyu.txt`. Write short sentences, end each with । and use "..." for suspense.

@@ -17,6 +17,7 @@ class Capabilities:
     emotion: bool = False
     speed: bool = True
     seed: bool = False
+    prosody: bool = False         # pitch/rhythm variability knobs (not real emotion)
     emotion_params: bool = False  # real emotion/expressiveness controls (not just speed/volume)
     languages: list[str] = field(default_factory=list)
 

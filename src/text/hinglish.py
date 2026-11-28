@@ -42,8 +42,18 @@ film=फ़िल्म song=सॉन्ग game=गेम party=पार्�
 doctor=डॉक्टर hospital=हॉस्पिटल police=पुलिस message=मैसेज call=कॉल number=नंबर free=फ़्री super=सुपर fast=फ़ास्ट
 story=स्टोरी horror=हॉरर channel=चैनल subscribe=सब्सक्राइब like=लाइक share=शेयर comment=कमेंट important=इम्पॉर्टेंट
 english=इंग्लिश hinglish=हिंग्लिश welcome=वेलकम good=गुड happy=हैप्पी sad=सैड nice=नाइस cool=कूल best=बेस्ट great=ग्रेट
+naam=नाम nizamuddin=निज़ामुद्दीन nizam=निज़ाम rahul=राहुल rohit=रोहित amit=अमित sumit=सुमित ankit=अंकित ankita=अंकिता rohan=रोहन
+vikas=विकास vishal=विशाल suresh=सुरेश ramesh=रमेश mahesh=महेश dinesh=दिनेश ajay=अजय vijay=विजय sanjay=संजय manoj=मनोज deepak=दीपक
+pooja=पूजा puja=पूजा priya=प्रिया neha=नेहा sneha=स्नेहा anjali=अंजलि sunita=सुनीता kavita=कविता ravi=रवि raj=राज shyam=श्याम
+sita=सीता radha=राधा hanuman=हनुमान shiva=शिव ganesh=गणेश mohammad=मोहम्मद muhammad=मुहम्मद mohd=मोहम्मद ahmed=अहमद ali=अली
+imran=इमरान salman=सलमान aamir=आमिर amir=अमीर faizan=फ़ैज़ान irfan=इरफ़ान shahrukh=शाहरुख़ khan=ख़ान sharma=शर्मा verma=वर्मा
+gupta=गुप्ता singh=सिंह kumar=कुमार yadav=यादव delhi=दिल्ली mumbai=मुंबई india=इंडिया bharat=भारत ghaziabad=गाज़ियाबाद
 """
-DICT = dict(p.split("=", 1) for p in _DICT.split())
+_h, _rest = _DICT.split("ok=ओके", 1); _rest = "ok=ओके" + _rest
+_e, _n = _rest.split("naam=नाम", 1); _n = "naam=नाम" + _n
+def _parse(t): return dict(x.split("=", 1) for x in t.split())
+HINDI_DICT, ENGLISH_DICT, NAMES_DICT = _parse(_h), _parse(_e), _parse(_n)
+DICT = {**ENGLISH_DICT, **HINDI_DICT, **NAMES_DICT}
 
 LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ",
     "ए बी सी डी ई एफ़ जी एच आई जे के एल एम एन ओ पी क्यू आर एस टी यू वी डब्ल्यू एक्स वाई ज़ेड".split()))
@@ -109,3 +119,47 @@ def word_to_devanagari(word: str) -> str:
 
 def romanize_to_devanagari(text: str) -> str:
     return re.sub(r"[A-Za-z]+", lambda m: word_to_devanagari(m.group(0)), text)
+
+
+# ---- mixed Hindi + English voices -------------------------------------------------
+LATIN = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
+AMBIG = {"is", "us", "un", "to", "do", "the", "hi", "main", "par", "pe"}   # real English words too
+HAS_WORD = re.compile(r"[\w\u0900-\u097F]")
+
+
+def split_runs(text: str) -> list[tuple[str, str]]:
+    """Split into [("hi", text), ("en", text), ...]. Known Roman-Hindi words/names become Devanagari
+    (Hindi run); other Latin words go to the English voice. Ambiguous words (is, to, do, the...)
+    stay English when they sit next to an English word."""
+    toks = [(m.start(), m.end(), m.group(0)) for m in LATIN.finditer(text)]
+    lang = []
+    for _, _, w in toks:
+        lw = w.lower()
+        lang.append("hi" if (lw in HINDI_DICT or lw in NAMES_DICT) and lw not in AMBIG else
+                    "amb" if lw in AMBIG and lw in HINDI_DICT else "en")
+    def adjacent(i, j):
+        return 0 <= j < len(toks) and not re.search(r"[^\s]", text[min(toks[i][1], toks[j][1]):max(toks[i][0], toks[j][0])])
+    for i, l in enumerate(lang):
+        if l == "amb":
+            near_en = any(adjacent(i, j) and lang[j] == "en" for j in (i - 1, i + 1))
+            lang[i] = "en" if near_en else "hi"
+    runs: list[tuple[str, str]] = []
+    def add(l, t):
+        if not t: return
+        if runs and runs[-1][0] == l: runs[-1] = (l, runs[-1][1] + t)
+        else: runs.append((l, t))
+    pos = 0
+    for (a, b, w), l in zip(toks, lang):
+        gap = text[pos:a]
+        keep_en = (l == "en" and runs and runs[-1][0] == "en" and not HAS_WORD.search(gap)
+                   and not re.search(r"[.!?।,;:]", gap))
+        add("en" if keep_en else "hi", gap)
+        add(l, w if l == "en" else DICT.get(w.lower(), word_to_devanagari(w)))
+        pos = b
+    add("hi", text[pos:])
+    out: list[tuple[str, str]] = []   # silent (punctuation-only) runs join the previous run
+    for l, t in runs:
+        if out and not HAS_WORD.search(t): out[-1] = (out[-1][0], out[-1][1] + t)
+        else: out.append((l, t))
+    if len(out) > 1 and not HAS_WORD.search(out[0][1]): out[1] = (out[1][0], out[0][1] + out[1][1]); out.pop(0)
+    return out

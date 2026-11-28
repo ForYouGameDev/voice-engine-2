@@ -2,8 +2,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPlainTextEdit, QPushButton, QLabel,
-                               QComboBox, QSlider, QProgressBar, QFileDialog, QMessageBox, QFormLayout)
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPlainTextEdit, QPushButton, QLabel, QInputDialog,
+                               QComboBox, QCheckBox, QSlider, QProgressBar, QFileDialog, QMessageBox, QFormLayout)
 from ..core import config as cfgmod
 from ..core.audio_pipeline import GenSettings
 from ..text.emotions import PRESETS, STORY_PRESETS
@@ -11,6 +11,7 @@ from ..engines.engine_registry import list_engines
 from ..engines import piper_adapter
 from ..workers.generation_worker import GenerationWorker
 from ..audio.audio_player import AudioPlayer
+from ..text.pronunciation import PronunciationDict
 
 WORDS_PER_SEC = 2.4  # rough estimate only
 
@@ -35,14 +36,17 @@ class StudioPage(QWidget):
         self.counter = QLabel(""); root.addWidget(self.counter)
         row = QHBoxLayout(); root.addLayout(row)
         b = QPushButton("Import TXT"); b.clicked.connect(self.import_txt); row.addWidget(b)
-        b = QPushButton("Clear"); b.clicked.connect(self.edit.clear); row.addWidget(b); row.addStretch()
+        b = QPushButton("Clear"); b.clicked.connect(self.edit.clear); row.addWidget(b)
+        b = QPushButton("Add pronunciation…"); b.clicked.connect(self.add_pron); row.addWidget(b); row.addStretch()
         form = QFormLayout(); root.addLayout(form)
         self.voice = QComboBox(); form.addRow("Engine / voice", self.voice)
+        self.en_voice = QComboBox(); form.addRow("English voice (mixed mode)", self.en_voice)
         self.lang = QComboBox(); self.lang.addItems(["hi", "en", "hinglish"]); self.lang.setCurrentText(cfg.language)
         form.addRow("Language", self.lang)
         self.mode = QComboBox()
         self.mode.addItem("Normalize (Hindi / English text)", "normalize")
         self.mode.addItem("Hinglish (Roman) -> Hindi voice", "hinglish_to_hindi")
+        self.mode.addItem("Mixed: Hindi voice + English voice (best for English words)", "mixed_voices")
         self.mode.addItem("Preserve text as written", "preserve")
         form.addRow("Text handling", self.mode)
         self.lang.currentTextChanged.connect(self.on_lang)
@@ -54,6 +58,8 @@ class StudioPage(QWidget):
         self.inten = Slider(0, 100, 60, 1, "{:.0f}"); form.addRow("Emotion intensity", self.inten)
         self.story = QComboBox(); self.story.addItems(["Off (no automatic changes)"] + list(STORY_PRESETS))
         form.addRow("Storytelling preset", self.story)
+        self.var = QCheckBox("Natural variation (slight speed changes between sentences; untick for flat/steady delivery)")
+        self.var.setChecked(True); root.addWidget(self.var)
         self.cap = QLabel(""); self.cap.setWordWrap(True); root.addWidget(self.cap)
         self.voice.currentIndexChanged.connect(self.update_cap)
         self.info = QLabel(""); self.info.setWordWrap(True); self.info.setObjectName("warn"); root.addWidget(self.info)
@@ -95,7 +101,9 @@ class StudioPage(QWidget):
 
     # --- engines
     def refresh_voices(self):
-        self.voice.clear()
+        self.voice.clear(); self.en_voice.clear(); self.en_voice.addItem("(none: English → Devanagari)", None)
+        for v in piper_adapter.list_voices(self.cfg.models_path):
+            if v.stem.startswith("en_"): self.en_voice.addItem(v.stem, v.stem)
         for e in list_engines(self.cfg.models_path):
             if e.state != "ready": continue
             if e.id == "piper":
@@ -104,6 +112,17 @@ class StudioPage(QWidget):
         if not self.voice.count():
             self.voice.addItem("No engine installed (open Model Manager)", None)
         self.update_cap()
+
+    def add_pron(self):
+        """Teach the app how to say a word/name, e.g. Nizamuddin -> निज़ामुद्दीन. Saved locally."""
+        w, ok = QInputDialog.getText(self, "Pronunciation", "Word / name as written in your text:")
+        if not ok or not w.strip(): return
+        v, ok = QInputDialog.getText(self, "Pronunciation", f"How should '{w.strip()}' be spoken? (write in Devanagari)")
+        if not ok or not v.strip(): return
+        try:
+            d = PronunciationDict(self.data / "pronunciation.json"); d.add(w, v); d.save()
+            self.status.setText(f"Saved: {w.strip()} -> {v.strip()}")
+        except (ValueError, OSError) as e: QMessageBox.warning(self, "Could not save", str(e))
 
     def on_lang(self, lang):
         want = "hinglish_to_hindi" if lang == "hinglish" else "normalize"
@@ -128,8 +147,10 @@ class StudioPage(QWidget):
                         sentence_pause_ms=int(self.spause.value()), paragraph_pause_ms=int(self.ppause.value()),
                         text_mode=self.mode.currentData(), emotion=self.emo.currentText(),
                         intensity=int(self.inten.value()),
-                        story_preset="" if self.story.currentIndex() == 0 else self.story.currentText())
-        self.worker = GenerationWorker(self.cfg, text, sel[0], sel[1], s, self.data / "outputs", self.data / "pronunciation.json")
+                        story_preset="" if self.story.currentIndex() == 0 else self.story.currentText(),
+                        variation=0.03 if self.var.isChecked() else 0.0)
+        self.worker = GenerationWorker(self.cfg, text, sel[0], sel[1], s, self.data / "outputs", self.data / "pronunciation.json",
+                                    self.en_voice.currentData() if self.mode.currentData() == "mixed_voices" else None)
         self.worker.progress.connect(self.on_progress); self.worker.finished_ok.connect(self.on_done)
         self.worker.failed.connect(self.on_fail); self.worker.cancelled.connect(self.on_cancel)
         self.gen.setEnabled(False); self.cancel.setEnabled(True); self.bar.setValue(0); self.info.setText("")

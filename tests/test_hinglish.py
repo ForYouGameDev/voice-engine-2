@@ -28,3 +28,7 @@ def test_pipeline_hinglish_mode_sends_only_devanagari(tmp_path):
 def test_preserve_mode_keeps_roman():
     ad = ToneAdapter(); generate_audio("kya haal hai", ad, GenSettings(language="en", text_mode="preserve"))
     assert ad.calls == ["kya haal hai"]
+
+def test_user_name_nizamuddin():
+    assert r("Mera naam Nizamuddin hai.") == "मेरा नाम निज़ामुद्दीन है."
+    assert r("Rahul aur Pooja") == "राहुल और पूजा"

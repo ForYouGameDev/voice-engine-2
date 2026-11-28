@@ -49,7 +49,7 @@ def test_zip_slip_blocked(tmp_path):
 def test_catalog_sources_are_safe_and_explicit():
     mc.validate_catalog()
     assert {i.id for i in mc.CATALOG} >= {"piper-engine", "piper-voice-pratham"}
-    assert all("NON-COMMERCIAL" in i.licence for i in mc.CATALOG if i.kind == "voice")
+    assert all("NON-COMMERCIAL" in i.licence for i in mc.CATALOG if i.name.startswith("Hindi voice"))
 
 def test_installed_delete_verify(tmp_path):
     v = mc.get_item("piper-voice-pratham"); e = mc.get_item("piper-engine")

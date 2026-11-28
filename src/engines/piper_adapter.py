@@ -66,6 +66,9 @@ class PiperAdapter(BaseTTSAdapter):
             out = str(Path(td) / "o.wav")
             cmd = [self.exe, "--model", str(self.model), self._flag("output_file"), out,
                    self._flag("length_scale"), f"{1.0 / max(0.5, min(2.0, speed)):.3f}"]
+            st = style or {}
+            if "noise_scale" in st: cmd += [self._flag("noise_scale"), f"{st['noise_scale']:.3f}"]
+            if "noise_w" in st: cmd += [self._flag("noise_w"), f"{st['noise_w']:.3f}"]
             self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.PIPE)
             try:
@@ -86,7 +89,7 @@ class PiperAdapter(BaseTTSAdapter):
         if self._proc and self._proc.poll() is None: self._proc.kill()
 
     def get_supported_languages(self): return []  # decided by the installed voice, not guessed
-    def get_capabilities(self): return Capabilities(cloning=False, emotion=False, speed=True, seed=False)
+    def get_capabilities(self): return Capabilities(cloning=False, emotion=False, prosody=True, speed=True, seed=False)
     def get_memory_estimate(self): return 200
 
     def health_check(self):

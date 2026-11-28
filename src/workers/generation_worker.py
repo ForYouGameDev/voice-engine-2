@@ -19,18 +19,20 @@ class GenerationWorker(QThread):
     cancelled = Signal()
 
     def __init__(self, cfg, text: str, engine_id: str, voice: str | None, settings: GenSettings,
-                 out_dir: Path, pron_path: Path | None = None):
+                 out_dir: Path, pron_path: Path | None = None, english_voice: str | None = None):
         super().__init__()
         self.cfg, self.text, self.engine_id, self.voice = cfg, text, engine_id, voice
         self.settings, self.out_dir, self.pron_path = settings, out_dir, pron_path
+        self.english_voice = english_voice; self._en = None
         self._cancel = threading.Event(); self._adapter = None
 
     def request_cancel(self):
         self._cancel.set()
         if self._adapter: self._adapter.cancel()
+        if self._en: self._en.cancel()
 
     def run(self):
-        adapter = None
+        adapter = None; en = None
         try:
             hw = detect(); plan = build_plan(self.cfg.ram_profile, self.cfg.power_mode, hw, self.cfg.custom)
             self.settings.chunk_chars = min(self.settings.chunk_chars, plan.chunk_chars)
@@ -45,8 +47,11 @@ class GenerationWorker(QThread):
                                       f"profile, close other apps, or use a lighter engine.")
             self.progress.emit(0, 1, "Loading model…")
             adapter.initialize(self.voice)
+            if self.settings.text_mode == "mixed_voices" and self.english_voice and self.engine_id == "piper":
+                en = self._en = get_adapter("piper", self.cfg.models_path, "cpu", plan.threads)
+                en.initialize(self.english_voice)
             pron = PronunciationDict(self.pron_path) if self.pron_path else None
-            res = generate_audio(self.text, adapter, self.settings, cancel=self._cancel, pron=pron,
+            res = generate_audio(self.text, adapter, self.settings, cancel=self._cancel, pron=pron, en_adapter=en,
                                  progress=lambda d, t, s: self.progress.emit(d, t, s))
             path = self.out_dir / time.strftime("voice_%Y%m%d_%H%M%S.wav")
             export_audio(path, res.audio, res.sr)
@@ -62,6 +67,7 @@ class GenerationWorker(QThread):
         except Exception as e:  # never die silently
             self.failed.emit(f"Unexpected error: {type(e).__name__}: {e}")
         finally:
-            if adapter:
-                try: adapter.unload()
-                except Exception: pass
+            for a in (adapter, en):
+                if a:
+                    try: a.unload()
+                    except Exception: pass
