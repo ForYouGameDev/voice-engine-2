@@ -1,0 +1,74 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write   # needed to attach files to a GitHub Release on tags
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install -r requirements/dev.txt
+      - run: python -m pytest -q
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install -r requirements/dev.txt
+
+      - name: Build exe (PyInstaller, onedir)
+        run: pyinstaller --noconfirm --windowed --name LocalVoiceStudio app.py
+
+      - name: Self-test the built exe (headless)
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -FilePath "dist/LocalVoiceStudio/LocalVoiceStudio.exe" -ArgumentList "--selftest","$PWD/selftest.txt" -Wait -PassThru
+          if (Test-Path selftest.txt) { Get-Content selftest.txt } else { Write-Host "no selftest output" }
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=0.1.${{ github.run_number }}" installer\LocalVoiceStudio.iss
+
+      - name: Make portable zip
+        shell: pwsh
+        run: |
+          New-Item dist/LocalVoiceStudio/portable.flag -ItemType File | Out-Null
+          Compress-Archive -Path dist/LocalVoiceStudio -DestinationPath LocalVoiceStudio-Portable.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalVoiceStudio-Setup
+          path: dist-installer/LocalVoiceStudio-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalVoiceStudio-Portable
+          path: LocalVoiceStudio-Portable.zip
+
+      - name: Attach to GitHub Release (only for tags like v0.1.0)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-installer/LocalVoiceStudio-Setup.exe
+            LocalVoiceStudio-Portable.zip
