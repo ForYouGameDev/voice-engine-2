@@ -97,7 +97,11 @@ class ParlerAdapter(BaseTTSAdapter):
 
     def _rpc(self, req: dict, timeout: float) -> dict:
         if not self.proc or self.proc.poll() is not None: raise EngineError("Parler worker is not running.")
-        self.proc.stdin.write((json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8")); self.proc.stdin.flush()
+        try:
+            self.proc.stdin.write((json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8")); self.proc.stdin.flush()
+        except (OSError, ValueError) as e:   # dead pipe: BrokenPipeError on POSIX, often EINVAL (Errno 22) on Windows
+            self._kill()
+            raise EngineError(f"Parler worker is not running ({type(e).__name__}): " + "".join(self._err)[-400:])
         end = time.time() + timeout
         while True:
             if self._cancel.is_set(): self._kill(); raise Cancelled()
@@ -107,6 +111,7 @@ class ParlerAdapter(BaseTTSAdapter):
                 continue
             if line is None:
                 if self._cancel.is_set(): raise Cancelled()   # we killed it ourselves
+                self._kill()   # worker is gone; drop the handle so the next call fails fast and cleanly
                 raise EngineError("Parler worker exited: " + "".join(self._err)[-400:])
             try: return json.loads(line)
             except json.JSONDecodeError: continue   # stray text
