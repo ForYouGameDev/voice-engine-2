@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 from .downloader import download, safe_extract_zip, DownloadError
+from ..engines import parler_adapter
 
 HOSTS = ("github.com", "huggingface.co")  # only these sources are allowed
 _HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN"
@@ -51,6 +52,12 @@ CATALOG: list[CatalogItem] = [
                 "Used for English words inside Hindi text (mixed mode)."),
 ]
 
+CATALOG.append(CatalogItem(
+    "parler-indic", "Indic Parler-TTS (emotion by description, Hindi)", "manual", (), "several GB (check on Hugging Face)",
+    "Apache-2.0 (per model card)",
+    "Needs a separate Python environment + Git. Run installer\\setup_parler.ps1 (asks before downloading). "
+    "Slow on CPU, roughly 4-5 GB RAM. If the model is gated, accept its conditions on Hugging Face first."))
+
 
 def get_item(item_id: str) -> CatalogItem:
     for i in CATALOG:
@@ -68,6 +75,7 @@ def validate_catalog() -> None:
 
 def is_installed(item: CatalogItem, models_dir: Path) -> bool:
     models_dir = Path(models_dir)
+    if item.kind == "manual": return parler_adapter.is_installed(models_dir)[0]
     if item.kind == "engine":
         return (models_dir / item.check_path).exists()
     return all((models_dir / f.rel_path).exists() and (models_dir / f.rel_path).stat().st_size > 0 for f in item.files)
@@ -75,6 +83,10 @@ def is_installed(item: CatalogItem, models_dir: Path) -> bool:
 
 def delete_item(item: CatalogItem, models_dir: Path) -> None:
     models_dir = Path(models_dir)
+    if item.kind == "manual":
+        d = models_dir / "parler"
+        if d.exists() and d.resolve().parent == models_dir.resolve(): shutil.rmtree(d)
+        return
     if item.kind == "engine":  # remove the engine but KEEP downloaded voices
         d = models_dir / "piper"
         if d.exists():
@@ -88,6 +100,7 @@ def delete_item(item: CatalogItem, models_dir: Path) -> None:
 def verify_item(item: CatalogItem, models_dir: Path) -> tuple[bool, str]:
     models_dir = Path(models_dir)
     if not is_installed(item, models_dir): return False, "Not installed."
+    if item.kind == "manual": return parler_adapter.is_installed(models_dir)
     if item.kind == "voice":
         onnx, js = (models_dir / f.rel_path for f in item.files)
         if onnx.stat().st_size < 1_000_000: return False, "Voice file is too small (incomplete download?)."
@@ -105,6 +118,7 @@ def verify_item(item: CatalogItem, models_dir: Path) -> tuple[bool, str]:
 
 
 def install_item(item: CatalogItem, models_dir: Path, progress=None, cancel=None, **dl_kw) -> None:
+    if item.kind == "manual": raise DownloadError("This item is installed with the setup script (see its note).")
     models_dir = Path(models_dir); models_dir.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(models_dir).free
     if free < 500 * 1024 * 1024: raise DownloadError("Less than 500 MB free disk space.")

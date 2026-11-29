@@ -21,6 +21,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"
 
 [Files]
 Source: "..\dist\LocalVoiceStudio\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "setup_parler.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Local Voice Studio AI"; Filename: "{app}\LocalVoiceStudio.exe"

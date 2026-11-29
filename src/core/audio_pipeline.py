@@ -46,11 +46,11 @@ class GenResult:
     def rtf(self) -> float: return self.elapsed_s / self.duration_s if self.duration_s else 0.0
 
 
-def prosody_style(ep: EmotionParams) -> dict:
+def prosody_style(ep: EmotionParams, emotion: str = "neutral", level: int = 60) -> dict:
     """Engine-agnostic style dict. noise_scale/noise_w feed Piper (pitch & rhythm variability);
     exaggeration/cfg/temperature feed Chatterbox. Starting values, not tuned by listening tests."""
     d = ep.exaggeration - 0.5
-    return {"exaggeration": ep.exaggeration, "cfg_weight": ep.cfg_weight, "temperature": ep.temperature,
+    return {"emotion": emotion, "level": level, "exaggeration": ep.exaggeration, "cfg_weight": ep.cfg_weight, "temperature": ep.temperature,
             "noise_scale": max(0.5, min(0.9, 0.667 + 0.5 * d)), "noise_w": max(0.6, min(1.0, 0.8 + 0.4 * d))}
 
 
@@ -99,7 +99,7 @@ def plan_jobs(text: str, s: GenSettings, pron: PronunciationDict | None = None, 
             except KeyError as e: raise GenerationError(str(e))
             pause = int(base_pm[kindp] * ep.pause_mul * px)
             speed = max(0.5, min(2.0, s.speed * ep.speed_mul * seg.effect.speed_mul * sx * _jitter(txt, s.variation)))
-            style = prosody_style(ep)
+            style = prosody_style(ep, e2, l2)
             runs = split_runs(txt) if mixed else [("hi", txt)]
             for k, (lang, rt) in enumerate(runs):
                 if rt.strip():

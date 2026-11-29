@@ -80,3 +80,14 @@ narration, dialogue (in quotes), question, exclamation (!), suspense (... / —)
 Piper gets extra pitch/rhythm variability (noise_scale / noise_w); Chatterbox gets real exaggeration/cfg control.
 Piper still has NO emotion model: for truly emotional delivery use Chatterbox (heavy on CPU; check RAM first).
 Sample script: `samples/mahabharat_abhimanyu.txt`. Write short sentences, end each with । and use "..." for suspense.
+
+## Indic Parler-TTS (emotion by text description)
+Engine from AI4Bharat + Hugging Face (Apache-2.0 per model card). Hindi speakers: Divya, Rohit (recommended), Aman, Rani.
+Emotion is requested via a description built from the emotion preset, intensity and speed
+(e.g. "Divya speaks in a sad tone with highly expressive delivery at a slow pace ... very clear audio").
+Model card: emotion prompts are officially tested for 10 other Indian languages; Hindi emotion is "not extensively tested" -> judge by ear.
+Setup (separate environment, needs Python 3.11 + Git, asks before downloading several GB):
+    powershell -ExecutionPolicy Bypass -File installer\setup_parler.ps1
+Runs as an isolated worker process (model stays loaded between sentences). Slow on CPU; budget ~4-5 GB RAM (estimate).
+If the model download is refused (gated), accept its conditions on Hugging Face and log in (script prints how).
+The real model has NOT been run by the developer (only the worker protocol was tested with a fake worker).

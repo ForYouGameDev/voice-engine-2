@@ -1,5 +1,6 @@
 from __future__ import annotations
-import os
+import os, sys
+from pathlib import Path
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem, QPushButton,
                                QLabel, QProgressBar, QMessageBox, QFileDialog, QAbstractItemView)
@@ -49,6 +50,11 @@ class ModelManagerPage(QWidget):
         it = self._sel()
         if not it or (self.worker and self.worker.isRunning()): return
         if is_installed(it, self.mdir): self.msg.setText("Already installed."); return
+        if it.kind == "manual":
+            base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2] / "installer"
+            QMessageBox.information(self, it.name, f"{it.note}\n\nRun in PowerShell:\n"
+                f'powershell -ExecutionPolicy Bypass -File "{base / "setup_parler.ps1"}"\n\nThen press refresh by reopening this page.')
+            return
         srcs = "\n".join(f"• {f.url}" for f in it.files)
         ok = QMessageBox.question(self, "Confirm download",
             f"Download {it.name}?\n\nSource:\n{srcs}\n\nSize: {it.size_label}\nLicence: {it.licence}\n"
