@@ -91,3 +91,10 @@ Setup (separate environment, needs Python 3.11 + Git, asks before downloading se
 Runs as an isolated worker process (model stays loaded between sentences). Slow on CPU; budget ~4-5 GB RAM (estimate).
 If the model download is refused (gated), accept its conditions on Hugging Face and log in (script prints how).
 The real model has NOT been run by the developer (only the worker protocol was tested with a fake worker).
+
+## Indic Parler-TTS (one-click setup)
+Model Manager -> select "Indic Parler-TTS" -> **Install selected**. The app asks first, then creates a separate Python
+environment in `<models>/parler/`, installs PyTorch (CPU) + parler-tts, and downloads the model (several GB). Shows progress,
+a live log and Cancel. Needs Python 3.11 (`py` launcher); Git is optional. If the model is gated, the app asks for a
+Hugging Face read token (used for that run only, never saved). Manual fallback: `installer\setup_parler.ps1`.
+Status: step runner unit-tested with fake commands; the real pip/Hugging Face run has not been tested yet.

@@ -55,7 +55,8 @@ CATALOG: list[CatalogItem] = [
 CATALOG.append(CatalogItem(
     "parler-indic", "Indic Parler-TTS (emotion by description, Hindi)", "manual", (), "several GB (check on Hugging Face)",
     "Apache-2.0 (per model card)",
-    "Needs a separate Python environment + Git. Run installer\\setup_parler.ps1 (asks before downloading). "
+    "One-click install from the app (asks first): separate Python environment (needs Python 3.11), Git optional. "
+    "Manual fallback: installer\\setup_parler.ps1. "
     "Slow on CPU, roughly 4-5 GB RAM. If the model is gated, accept its conditions on Hugging Face first."))
 
 

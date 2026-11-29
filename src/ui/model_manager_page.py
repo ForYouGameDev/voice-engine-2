@@ -3,10 +3,12 @@ import os, sys
 from pathlib import Path
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem, QPushButton,
-                               QLabel, QProgressBar, QMessageBox, QFileDialog, QAbstractItemView)
+                               QLabel, QProgressBar, QMessageBox, QFileDialog, QAbstractItemView, QPlainTextEdit,
+                               QInputDialog, QLineEdit)
 from ..core import config as cfgmod
 from ..core.model_catalog import CATALOG, is_installed, delete_item, verify_item
 from ..workers.model_download_worker import ModelInstallWorker
+from ..workers.parler_setup_worker import ParlerSetupWorker
 
 
 class ModelManagerPage(QWidget):
@@ -29,7 +31,9 @@ class ModelManagerPage(QWidget):
         self.cancel_btn = QPushButton("Cancel download"); self.cancel_btn.setEnabled(False); self.cancel_btn.clicked.connect(self.cancel); row.addWidget(self.cancel_btn)
         row.addStretch()
         self.bar = QProgressBar(); root.addWidget(self.bar)
-        self.msg = QLabel("Nothing is downloaded until you confirm. Chatterbox (multi-GB) is manual: see README."); self.msg.setWordWrap(True); root.addWidget(self.msg)
+        self.logbox = QPlainTextEdit(); self.logbox.setReadOnly(True); self.logbox.setMaximumBlockCount(600); self.logbox.setMaximumHeight(160)
+        self.logbox.setPlaceholderText("Setup log appears here (Indic Parler-TTS install)"); root.addWidget(self.logbox)
+        self.msg = QLabel("Nothing is downloaded until you confirm. Chatterbox (multi-GB) is manual: see README. Indic Parler installs in one click (asks first)."); self.msg.setWordWrap(True); root.addWidget(self.msg)
         self.refresh()
 
     @property
@@ -50,20 +54,42 @@ class ModelManagerPage(QWidget):
         it = self._sel()
         if not it or (self.worker and self.worker.isRunning()): return
         if is_installed(it, self.mdir): self.msg.setText("Already installed."); return
-        if it.kind == "manual":
-            base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2] / "installer"
-            QMessageBox.information(self, it.name, f"{it.note}\n\nRun in PowerShell:\n"
-                f'powershell -ExecutionPolicy Bypass -File "{base / "setup_parler.ps1"}"\n\nThen press refresh by reopening this page.')
-            return
+        if it.kind == "manual": self._install_parler(it); return
         srcs = "\n".join(f"• {f.url}" for f in it.files)
         ok = QMessageBox.question(self, "Confirm download",
             f"Download {it.name}?\n\nSource:\n{srcs}\n\nSize: {it.size_label}\nLicence: {it.licence}\n"
             f"Saved to: {self.mdir}\n\n{it.note}") == QMessageBox.Yes
         if not ok: return
-        self.worker = ModelInstallWorker(it, self.mdir)
-        self.worker.progress.connect(self.on_prog); self.worker.finished_ok.connect(self.on_ok)
-        self.worker.failed.connect(self.on_fail); self.worker.cancelled.connect(self.on_cancel)
-        self.btn_install.setEnabled(False); self.cancel_btn.setEnabled(True); self.bar.setValue(0); self.worker.start()
+        self._start(ModelInstallWorker(it, self.mdir))
+
+    def _start(self, worker):
+        self.worker = worker
+        worker.progress.connect(self.on_prog); worker.finished_ok.connect(self.on_ok)
+        worker.failed.connect(self.on_fail); worker.cancelled.connect(self.on_cancel)
+        if hasattr(worker, "log"): worker.log.connect(self.logbox.appendPlainText)
+        if hasattr(worker, "need_token"): worker.need_token.connect(self.on_need_token)
+        self.btn_install.setEnabled(False); self.cancel_btn.setEnabled(True); self.bar.setValue(0); worker.start()
+
+    def _install_parler(self, it, token=None):
+        if token is None:
+            ok = QMessageBox.question(self, "Install Indic Parler-TTS?",
+                f"This will set up Indic Parler-TTS on this PC. It will:\n\n"
+                f"• create a separate Python environment in {self.mdir / 'parler'}\n"
+                f"• download PyTorch (CPU), parler-tts (GitHub) and the model (several GB, Hugging Face)\n"
+                f"• need Python 3.11 ('py' launcher); Git is optional\n\n"
+                f"Licence: {it.licence}\nNothing else is changed or sent anywhere. You can cancel at any time.\n\nContinue?") == QMessageBox.Yes
+            if not ok: return
+            self.logbox.clear()
+        self._start(ParlerSetupWorker(self.mdir, token))
+
+    def on_need_token(self, detail):
+        self._idle(); self.bar.setRange(0, 100)
+        tok, ok = QInputDialog.getText(self, "Hugging Face token needed",
+            "This model may be gated. On huggingface.co: log in, open the model page and accept its conditions, then create a "
+            "READ token (Settings → Access Tokens) and paste it here.\nIt is used only for this setup and is not saved.",
+            QLineEdit.Password)
+        if ok and tok.strip(): self._install_parler(self._sel() or CATALOG[-1], token=tok.strip())
+        else: self.msg.setText("Setup stopped: model needs a Hugging Face login (run Install again to retry).")
 
     def _idle(self): self.btn_install.setEnabled(True); self.cancel_btn.setEnabled(False)
     def on_prog(self, pct, m):
