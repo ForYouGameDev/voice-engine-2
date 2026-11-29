@@ -7,7 +7,7 @@ to the log.
 HONEST STATUS: the step runner is tested with fake commands. The real pip/Hugging Face steps were NOT run in the
 dev sandbox (no network, no torch), so the first real run on a PC is the real test."""
 from __future__ import annotations
-import os, queue, re, shutil, subprocess, threading
+import os, queue, re, shutil, subprocess, threading, time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -32,6 +32,13 @@ DOWNLOAD_CODE = (
     "print('MODEL_DOWNLOAD_OK')\n")
 
 
+_NET = re.compile(r"could not resolve host|failed to connect|connection (reset|aborted|timed out)|timed out|temporary failure in name resolution|"
+                  r"remote end hung up|ssl|read timed out|network is unreachable", re.I)
+NET_HINT = ("\n\nThis looks like an internet/DNS problem reaching github.com or the download server (not a bug in the app). Try: "
+            "check the connection, turn a VPN on/off, or set DNS to 1.1.1.1 / 8.8.8.8, then press Install again (finished steps are skipped). "
+            "To test, run in Command Prompt:  git ls-remote https://github.com/descriptinc/audiotools")
+
+
 class SetupError(Exception): pass
 class SetupCancelled(Exception): pass
 class GatedError(SetupError): pass   # model needs a Hugging Face login/token: the UI can ask for one and retry
@@ -43,6 +50,7 @@ class Step:
     argv: list
     detect_gated: bool = False
     skip: Optional[Callable[[], bool]] = None
+    retries: int = 0          # extra attempts on transient network errors only
 
 
 def find_python() -> Optional[list]:
@@ -65,10 +73,10 @@ def build_steps(models_dir: Path, py_cmd: list, have_git: bool) -> list[Step]:
     return [
         Step("Creating separate Python environment", list(py_cmd) + ["-m", "venv", str(root / "venv")], skip=lambda: Path(vpy).exists()),
         Step("Updating pip", pip + ["--upgrade", "pip"]),
-        Step("Installing PyTorch (CPU build)", pip + ["torch", "--index-url", TORCH_CPU_INDEX]),
-        Step("Installing audio/model helper packages", pip + ["soundfile", "numpy", "huggingface_hub"]),
-        Step("Installing parler-tts from GitHub", pip + [GIT_URL if have_git else ZIP_URL]),
-        Step("Downloading the model (several GB; resumes if interrupted)", [vpy, "-c", DOWNLOAD_CODE, str(model), str(tok)], detect_gated=True),
+        Step("Installing PyTorch (CPU build)", pip + ["torch", "--index-url", TORCH_CPU_INDEX], retries=2),
+        Step("Installing audio/model helper packages", pip + ["soundfile", "numpy", "huggingface_hub"], retries=2),
+        Step("Installing parler-tts from GitHub", pip + [GIT_URL if have_git else ZIP_URL], retries=3),
+        Step("Downloading the model (several GB; resumes if interrupted)", [vpy, "-c", DOWNLOAD_CODE, str(model), str(tok)], detect_gated=True, retries=2),
     ]
 
 
@@ -118,18 +126,26 @@ def run_steps(steps: list[Step], progress, log, cancel: threading.Event, token: 
         if s.skip and s.skip():
             log(f"{label}: already done, skipping"); continue
         progress(i * 100 // n, label); log(f"== {label}")
-        rc, tail = _run_one(s, env, log, cancel, token)
-        if rc != 0:
+        attempt = 0
+        while True:
+            rc, tail = _run_one(s, env, log, cancel, token)
+            if rc == 0: break
             text = "\n".join(tail[-15:])
             if s.detect_gated and _GATED.search(text):
                 if token: raise SetupError("The Hugging Face token was rejected or has no access to this model. Open the model page on "
                                            "huggingface.co, accept its conditions with the same account, then retry.\n\n" + text)
                 raise GatedError("The model needs a Hugging Face login.\n\n" + text)
-            raise SetupError(f"{s.name} failed (exit code {rc}). Last lines:\n{text}")
+            if attempt < s.retries and _NET.search("\n".join(tail)):
+                attempt += 1; wait = 5 * attempt; log(f"-- network error, retrying in {wait}s (attempt {attempt + 1}/{s.retries + 1})")
+                for _ in range(wait * 5):
+                    if cancel.is_set(): raise SetupCancelled()
+                    time.sleep(0.2)
+                continue
+            raise SetupError(f"{s.name} failed (exit code {rc}). Last lines:\n{text}" + (NET_HINT if _NET.search("\n".join(tail)) else ""))
     progress(100, "Done")
 
 
-def preflight(models_dir: Path) -> tuple[list, bool]:
+def preflight(models_dir: Path, min_free_gb: float | None = None) -> tuple[list, bool]:
     py = find_python()
     if not py:
         raise SetupError("Python 3.11 was not found (the 'py' launcher is needed). Install it from python.org/downloads, "
@@ -138,8 +154,9 @@ def preflight(models_dir: Path) -> tuple[list, bool]:
     d = Path(models_dir)
     while not d.exists() and d.parent != d: d = d.parent
     free = shutil.disk_usage(d).free / 1e9
-    if free < MIN_FREE_GB:
-        raise SetupError(f"Only {free:.1f} GB free on the models drive; about {MIN_FREE_GB} GB is recommended (estimate). "
+    need = MIN_FREE_GB if min_free_gb is None else min_free_gb
+    if free < need:
+        raise SetupError(f"Only {free:.1f} GB free on the models drive; about {need} GB is recommended (estimate). "
                          "Free some space or use 'Change folder…' to pick another drive.")
     return py, have_git
 

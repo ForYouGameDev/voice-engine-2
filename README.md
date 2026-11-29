@@ -98,3 +98,14 @@ environment in `<models>/parler/`, installs PyTorch (CPU) + parler-tts, and down
 a live log and Cancel. Needs Python 3.11 (`py` launcher); Git is optional. If the model is gated, the app asks for a
 Hugging Face read token (used for that run only, never saved). Manual fallback: `installer\setup_parler.ps1`.
 Status: step runner unit-tested with fake commands; the real pip/Hugging Face run has not been tested yet.
+
+## Low-RAM mode (Indic Parler-TTS) and the Performance system
+Dashboard -> "Low-RAM mode (Parler)": **auto** (default), on, off. Parler is estimated at ~4500 MB in normal mode, which does not fit the
+8 GB profile budget (40% of RAM), so auto switches to bf16 weights (~2800 MB estimate) only when normal mode does not fit.
+Threads come from your power mode; real free RAM still clamps the budget. Both estimates are NOT measured; effect on speed/voice quality is untested.
+
+## Mithi v1 Flash (light Hindi engine)
+Model Manager -> "Mithi v1 Flash" -> Install selected (asks first). Small (~99M params, ~197 MB model), CPU-friendly, Apache-2.0,
+voices Satvik (male) / Charvi (female). Runs in its own venv `<models>/mithi/`. Emotion is flat (model card): the app only approximates it
+(volume/pauses); no speed or seed control. Needs Python 3.11. Status: adapter/setup unit-tested with fake workers; the real install and
+the model's output were NOT run in the dev sandbox. Its requirements.txt is installed after CPU PyTorch; the setup log shows any conflict.

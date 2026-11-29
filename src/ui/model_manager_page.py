@@ -9,6 +9,8 @@ from ..core import config as cfgmod
 from ..core.model_catalog import CATALOG, is_installed, delete_item, verify_item
 from ..workers.model_download_worker import ModelInstallWorker
 from ..workers.parler_setup_worker import ParlerSetupWorker
+from ..core.parler_setup import setup_parler
+from ..core.mithi_setup import setup_mithi
 
 
 class ModelManagerPage(QWidget):
@@ -33,7 +35,7 @@ class ModelManagerPage(QWidget):
         self.bar = QProgressBar(); root.addWidget(self.bar)
         self.logbox = QPlainTextEdit(); self.logbox.setReadOnly(True); self.logbox.setMaximumBlockCount(600); self.logbox.setMaximumHeight(160)
         self.logbox.setPlaceholderText("Setup log appears here (Indic Parler-TTS install)"); root.addWidget(self.logbox)
-        self.msg = QLabel("Nothing is downloaded until you confirm. Chatterbox (multi-GB) is manual: see README. Indic Parler installs in one click (asks first)."); self.msg.setWordWrap(True); root.addWidget(self.msg)
+        self.msg = QLabel("Nothing is downloaded until you confirm. Chatterbox (multi-GB) is manual: see README. Indic Parler and Mithi install in one click (asks first)."); self.msg.setWordWrap(True); root.addWidget(self.msg)
         self.refresh()
 
     @property
@@ -54,7 +56,7 @@ class ModelManagerPage(QWidget):
         it = self._sel()
         if not it or (self.worker and self.worker.isRunning()): return
         if is_installed(it, self.mdir): self.msg.setText("Already installed."); return
-        if it.kind == "manual": self._install_parler(it); return
+        if it.kind == "manual": self._install_manual(it); return
         srcs = "\n".join(f"• {f.url}" for f in it.files)
         ok = QMessageBox.question(self, "Confirm download",
             f"Download {it.name}?\n\nSource:\n{srcs}\n\nSize: {it.size_label}\nLicence: {it.licence}\n"
@@ -70,17 +72,21 @@ class ModelManagerPage(QWidget):
         if hasattr(worker, "need_token"): worker.need_token.connect(self.on_need_token)
         self.btn_install.setEnabled(False); self.cancel_btn.setEnabled(True); self.bar.setValue(0); worker.start()
 
-    def _install_parler(self, it, token=None):
+    def _install_manual(self, it, token=None):
+        fn = setup_mithi if it.id == "mithi-flash" else setup_parler
         if token is None:
-            ok = QMessageBox.question(self, "Install Indic Parler-TTS?",
-                f"This will set up Indic Parler-TTS on this PC. It will:\n\n"
-                f"• create a separate Python environment in {self.mdir / 'parler'}\n"
-                f"• download PyTorch (CPU), parler-tts (GitHub) and the model (several GB, Hugging Face)\n"
+            what = ("• download PyTorch (CPU), the Mithi model (~200 MB) and its Python packages + a spaCy English model\n"
+                    if it.id == "mithi-flash" else
+                    "• download PyTorch (CPU), parler-tts (GitHub) and the model (several GB, Hugging Face)\n")
+            ok = QMessageBox.question(self, f"Install {it.name}?",
+                f"This will set up {it.name} on this PC. It will:\n\n"
+                f"• create a separate Python environment in {self.mdir / ('mithi' if it.id == 'mithi-flash' else 'parler')}\n"
+                f"{what}"
                 f"• need Python 3.11 ('py' launcher); Git is optional\n\n"
                 f"Licence: {it.licence}\nNothing else is changed or sent anywhere. You can cancel at any time.\n\nContinue?") == QMessageBox.Yes
             if not ok: return
             self.logbox.clear()
-        self._start(ParlerSetupWorker(self.mdir, token))
+        self._start(ParlerSetupWorker(self.mdir, token, setup_fn=fn, item_id=it.id))
 
     def on_need_token(self, detail):
         self._idle(); self.bar.setRange(0, 100)
@@ -88,7 +94,7 @@ class ModelManagerPage(QWidget):
             "This model may be gated. On huggingface.co: log in, open the model page and accept its conditions, then create a "
             "READ token (Settings → Access Tokens) and paste it here.\nIt is used only for this setup and is not saved.",
             QLineEdit.Password)
-        if ok and tok.strip(): self._install_parler(self._sel() or CATALOG[-1], token=tok.strip())
+        if ok and tok.strip(): self._install_manual(self._sel() or CATALOG[-1], token=tok.strip())
         else: self.msg.setText("Setup stopped: model needs a Hugging Face login (run Install again to retry).")
 
     def _idle(self): self.btn_install.setEnabled(True); self.cancel_btn.setEnabled(False)

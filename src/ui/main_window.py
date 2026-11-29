@@ -45,8 +45,12 @@ class Dashboard(QWidget):
         self.mode = QComboBox(); self.mode.addItems(["ultra_safe", "cool_quiet", "balanced", "performance"])
         self.mode.setCurrentText(cfg.power_mode)
         self.mode.currentTextChanged.connect(self._mode_changed)
+        self.lowram = QComboBox(); self.lowram.addItems(["auto", "on", "off"])
+        self.lowram.setCurrentText(getattr(cfg, "low_ram_mode", "auto")); self.lowram.currentTextChanged.connect(self._lowram_changed)
+        self.lowram.setToolTip("Indic Parler-TTS: half-memory (bf16) loading. auto = only when the normal mode does not fit your RAM budget.")
         self.lbl = {k: QLabel("-") for k in ("engine", "ram", "cpu", "gpu", "temp", "plan")}
         form.addRow("RAM profile (GB)", self.profile); form.addRow("Power mode", self.mode)
+        form.addRow("Low-RAM mode (Parler)", self.lowram)
         for k, n in (("engine", "Engine"), ("ram", "RAM"), ("cpu", "CPU"), ("gpu", "GPU"),
                      ("temp", "Temperature"), ("plan", "Active limits")):
             form.addRow(n, self.lbl[k])
@@ -58,6 +62,7 @@ class Dashboard(QWidget):
         self.refresh()
 
     def _profile_changed(self, v): self.cfg.ram_profile = v; cfgmod.save_config(self.cfg); self.refresh()
+    def _lowram_changed(self, v): self.cfg.low_ram_mode = v; cfgmod.save_config(self.cfg); self.refresh()
     def _mode_changed(self, v): self.cfg.power_mode = v; cfgmod.save_config(self.cfg); self.refresh()
 
     def refresh(self):

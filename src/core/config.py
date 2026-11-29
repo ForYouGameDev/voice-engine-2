@@ -20,6 +20,7 @@ def default_data_dir() -> Path:
 class AppConfig:
     ram_profile: str = "8"            # "4","6","8","12","16","24","32","custom"
     power_mode: str = "balanced"      # ultra_safe | cool_quiet | balanced | performance | custom
+    low_ram_mode: str = "auto"        # engines with a low-memory mode (Indic Parler): auto | on | off
     language: str = "hi"
     default_engine: str = ""          # empty until user picks / installs one
     model_dir: str = ""               # empty -> <data_dir>/models

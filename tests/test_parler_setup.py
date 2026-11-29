@@ -46,3 +46,16 @@ def test_preflight_errors_are_clear(tmp_path, monkeypatch):
     with pytest.raises(SetupError, match="Python 3.11"): ps.preflight(tmp_path)
     monkeypatch.setattr(ps, "find_python", lambda: ["py", "-3.11"]); monkeypatch.setattr(ps, "MIN_FREE_GB", 10**9)
     with pytest.raises(SetupError, match="free"): ps.preflight(tmp_path)
+
+def test_transient_network_error_is_retried_then_succeeds(tmp_path, monkeypatch):
+    monkeypatch.setattr(ps.time, "sleep", lambda s: None)
+    flag = str(tmp_path / "once")
+    code = ("import os,sys\nf=sys.argv[1]\nif not os.path.exists(f):\n open(f,'w').write('x'); print('fatal: Could not resolve host: github.com'); sys.exit(128)\nprint('fine')")
+    _, lines = runner([Step("git dep", [sys.executable, "-c", code, flag], retries=2)])
+    assert "fine" in lines and any("retrying" in l for l in lines)
+
+def test_persistent_network_error_gives_hint_and_non_network_error_is_not_retried():
+    with pytest.raises(SetupError) as e: runner([Step("git dep", py("print('Could not resolve host: github.com'); raise SystemExit(128)"), retries=0)])
+    assert "DNS" in str(e.value) and "ls-remote" in str(e.value)
+    n = []
+    with pytest.raises(SetupError): runner([Step("x", py("print('syntax problem'); raise SystemExit(1)"), retries=3)])

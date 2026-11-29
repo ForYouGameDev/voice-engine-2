@@ -5,7 +5,8 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 from ..core.audio_pipeline import generate_audio, GenSettings, GenerationError
 from ..core.hardware_detection import detect
-from ..core.resource_manager import build_plan
+from ..core.resource_manager import build_plan, pick_low_ram
+from ..engines import parler_adapter
 from ..engines.engine_registry import get_adapter
 from ..engines.base_adapter import Cancelled, EngineError
 from ..audio.audio_export import export_audio
@@ -38,13 +39,19 @@ class GenerationWorker(QThread):
             self.settings.chunk_chars = min(self.settings.chunk_chars, plan.chunk_chars)
             if hw.ram_available_mb is not None and hw.ram_available_mb < 700:
                 raise GenerationError("Not enough free RAM (<700 MB). Close other apps and retry.")
+            notes: list[str] = []; low = False
+            mode = getattr(self.cfg, "low_ram_mode", "auto")
+            if self.engine_id == "parler":
+                low, note = pick_low_ram(mode, parler_adapter.MEM_FP32_MB, parler_adapter.MEM_LOW_MB, plan.memory_budget_mb)
+                if note: notes.append(note)
             adapter = self._adapter = get_adapter(self.engine_id, self.cfg.models_path,
-                                                  "cuda" if plan.use_gpu else "cpu", plan.threads)
+                                                  "cuda" if plan.use_gpu else "cpu", plan.threads, low_ram=low)
             need = adapter.get_memory_estimate()
             if need > plan.memory_budget_mb:
+                hint = " Set 'Low-RAM mode' to auto/on in Performance." if adapter.supports_low_ram and not low else ""
                 raise GenerationError(f"{adapter.name} needs about {need} MB but your current budget is "
                                       f"{plan.memory_budget_mb} MB (RAM profile / free memory). Pick a larger "
-                                      f"profile, close other apps, or use a lighter engine.")
+                                      f"profile, close other apps, or use a lighter engine.{hint}")
             self.progress.emit(0, 1, "Loading model…")
             adapter.initialize(self.voice)
             if self.settings.text_mode == "mixed_voices" and self.english_voice and self.engine_id == "piper":
@@ -57,7 +64,7 @@ class GenerationWorker(QThread):
             export_audio(path, res.audio, res.sr)
             self.finished_ok.emit(str(path), {"duration": res.duration_s, "elapsed": res.elapsed_s,
                                               "rtf": res.rtf, "chunks": res.chunks,
-                                              "warnings": res.warnings + plan.warnings})
+                                              "warnings": notes + res.warnings + plan.warnings})
         except Cancelled:
             self.cancelled.emit()
         except MemoryError:

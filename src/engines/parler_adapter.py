@@ -28,6 +28,10 @@ def build_description(speaker: str, style: dict, speed: float = 1.0) -> str:
             "The recording is very clear audio, very close up, with no background noise.")
 
 
+MEM_FP32_MB = 4500   # rough (~0.94B params in fp32 = 3.75 GB weights + runtime). Estimate, not measured.
+MEM_LOW_MB = 2800    # rough (bf16 weights ~1.9 GB + runtime). Estimate, not measured.
+
+
 def paths(models_dir: Path):
     root = Path(models_dir) / "parler"
     return root, root / "venv" / "Scripts" / "python.exe", root / "model", root / "desc-tokenizer"
@@ -55,10 +59,16 @@ for line in sys.stdin:
             from parler_tts import ParlerTTSForConditionalGeneration
             from transformers import AutoTokenizer
             torch.set_num_threads(int(r["threads"]))
-            m = ParlerTTSForConditionalGeneration.from_pretrained(r["model_dir"]).to(r["device"])
+            dt = getattr(torch, r.get("dtype") or "float32")
+            try:    # low_cpu_mem_usage avoids a 2x RAM peak while loading; dtype may be bfloat16 in low-RAM mode
+                m = ParlerTTSForConditionalGeneration.from_pretrained(r["model_dir"], torch_dtype=dt, low_cpu_mem_usage=True)
+            except Exception:   # safe fallback: plain full-precision load
+                m = ParlerTTSForConditionalGeneration.from_pretrained(r["model_dir"]); dt = torch.float32
+            m = m.to(r["device"]); m.eval()
+            import gc; gc.collect()
             S.update(torch=torch, sf=soundfile, m=m, dev=r["device"],
                      tok=AutoTokenizer.from_pretrained(r["model_dir"]), dtok=AutoTokenizer.from_pretrained(r["tok_dir"]))
-            send({"ok": True})
+            send({"ok": True, "dtype": str(dt).replace("torch.", "")})
         elif c == "gen":
             t, dev = S["torch"], S["dev"]
             if r.get("seed") is not None: t.manual_seed(int(r["seed"]))
@@ -68,7 +78,7 @@ for line in sys.stdin:
                 g = S["m"].generate(input_ids=d.input_ids, attention_mask=d.attention_mask,
                                     prompt_input_ids=p.input_ids, prompt_attention_mask=p.attention_mask)
             sr = int(S["m"].config.sampling_rate)
-            S["sf"].write(r["out"], g.cpu().numpy().squeeze(), sr, subtype="PCM_16")
+            S["sf"].write(r["out"], g.cpu().float().numpy().squeeze(), sr, subtype="PCM_16")
             send({"ok": True, "sr": sr})
         elif c == "quit":
             break
@@ -81,8 +91,8 @@ class ParlerAdapter(BaseTTSAdapter):
     id = "parler"; name = "Indic Parler-TTS (emotion by description)"
 
     def __init__(self, models_dir: Path, device: str = "cpu", threads: int = 2, python_exe: str | None = None,
-                 worker_source: str | None = None, init_timeout: float = 900, gen_timeout: float = 900):
-        super().__init__(); self.models_dir = Path(models_dir); self.device = device; self.threads = threads
+                 worker_source: str | None = None, init_timeout: float = 900, gen_timeout: float = 900, low_ram: bool = False):
+        super().__init__(); self.low_ram = low_ram; self.dtype_used: str | None = None; self.models_dir = Path(models_dir); self.device = device; self.threads = threads
         self.python_exe, self.worker_source = python_exe, worker_source
         self.init_timeout, self.gen_timeout = init_timeout, gen_timeout
         self.proc: subprocess.Popen | None = None; self.q: queue.Queue = queue.Queue()
@@ -129,16 +139,21 @@ class ParlerAdapter(BaseTTSAdapter):
             py = str(paths(self.models_dir)[1])
         root, _, model, tok = paths(self.models_dir)
         self.speaker = voice if voice in SPEAKERS else "Divya"
-        self._tmp = Path(tempfile.mkdtemp(prefix="lvs_parler_"))
-        script = self._tmp / "worker.py"; script.write_text(self.worker_source or WORKER_SRC, encoding="utf-8")
+        r = self._start_worker(py, self.worker_source or WORKER_SRC, {"cmd": "init", "model_dir": str(model), "tok_dir": str(tok),
+                               "device": self.device, "threads": self.threads, "dtype": "bfloat16" if self.low_ram else "float32"})
+        self.dtype_used = r.get("dtype")
+        if not r.get("ok"): self.unload(); raise EngineError(f"Parler failed to load: {r.get('error')}")
+
+    def _start_worker(self, py, source: str, init_req: dict) -> dict:
+        """Shared by the Parler and Mithi adapters: write worker script, spawn it, send the init request."""
+        self._tmp = Path(tempfile.mkdtemp(prefix="lvs_tts_"))
+        script = self._tmp / "worker.py"; script.write_text(source, encoding="utf-8")
         self.reset_cancel(); self.q = queue.Queue(); self._err = []
         self.proc = subprocess.Popen([py, str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, cwd=str(self._tmp))
         threading.Thread(target=self._reader, args=(self.proc,), daemon=True).start()
         threading.Thread(target=self._drain_err, args=(self.proc,), daemon=True).start()
-        r = self._rpc({"cmd": "init", "model_dir": str(model), "tok_dir": str(tok), "device": self.device,
-                       "threads": self.threads}, self.init_timeout)
-        if not r.get("ok"): self.unload(); raise EngineError(f"Parler failed to load: {r.get('error')}")
+        return self._rpc(init_req, self.init_timeout)
 
     def generate(self, text, *, speed=1.0, seed=None, language="hi", style=None):
         self.validate_input(text, language); self.reset_cancel()
@@ -163,5 +178,6 @@ class ParlerAdapter(BaseTTSAdapter):
     def get_supported_languages(self): return ["hi", "en", "hinglish"]
     def get_capabilities(self):
         return Capabilities(cloning=False, emotion=True, emotion_params=True, speed=True, seed=True, languages=["hi", "en"])
-    def get_memory_estimate(self): return 4500   # rough (~0.9B params in fp32 + runtime), unverified
+    supports_low_ram = True
+    def get_memory_estimate(self): return MEM_LOW_MB if self.low_ram else MEM_FP32_MB   # rough, unverified
     def health_check(self): return is_installed(self.models_dir)

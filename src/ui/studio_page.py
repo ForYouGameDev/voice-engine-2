@@ -8,7 +8,7 @@ from ..core import config as cfgmod
 from ..core.audio_pipeline import GenSettings
 from ..text.emotions import PRESETS, STORY_PRESETS
 from ..engines.engine_registry import list_engines
-from ..engines import piper_adapter, parler_adapter
+from ..engines import piper_adapter, parler_adapter, mithi_adapter
 from ..workers.generation_worker import GenerationWorker
 from ..audio.audio_player import AudioPlayer
 from ..text.pronunciation import PronunciationDict
@@ -110,6 +110,8 @@ class StudioPage(QWidget):
                 for v in piper_adapter.list_voices(self.cfg.models_path): self.voice.addItem(f"Piper · {v.stem}", ("piper", v.stem))
             elif e.id == "parler":
                 for sp, d in parler_adapter.SPEAKERS.items(): self.voice.addItem(f"Indic Parler · {sp} ({d})", ("parler", sp))
+            elif e.id == "mithi":
+                for sp, d in mithi_adapter.VOICES.items(): self.voice.addItem(f"Mithi · {sp} ({d})", ("mithi", sp))
             else: self.voice.addItem(e.name, (e.id, None))
         if not self.voice.count():
             self.voice.addItem("No engine installed (open Model Manager)", None)
@@ -135,7 +137,8 @@ class StudioPage(QWidget):
         sel = self.voice.currentData()
         if not sel: self.cap.setText(""); return
         self.cap.setText({"chatterbox": "Chatterbox: real expressiveness control (exaggeration/pacing). No speed control. Needs ~3 GB+ RAM; slow on CPU.",
-                          "parler": "Indic Parler-TTS: emotion is requested through a text description (real emotion; the authors say Hindi emotion is not extensively tested). Slow on CPU, needs ~4-5 GB RAM.",
+                          "parler": "Indic Parler-TTS: emotion is requested through a text description (real emotion; the authors say Hindi emotion is not extensively tested). Slow on CPU, needs ~4-5 GB RAM (about half in Low-RAM mode, set on the Dashboard; auto by default).",
+                          "mithi": "Mithi v1 Flash: small and CPU-friendly (about 1.5 GB RAM, my estimate). Emotion is flat (model card); the app only approximates it with volume and pauses. No speed control.",
                           "piper": "Piper: no emotion model. Emotion is approximated with speed, volume and pauses only."}
                          .get(sel[0], ""))
 

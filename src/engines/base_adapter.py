@@ -24,6 +24,7 @@ class Capabilities:
 
 class BaseTTSAdapter(ABC):
     id = "base"; name = "Base"
+    supports_low_ram = False      # True if the engine has a lower-memory loading mode
     def __init__(self):
         self._cancel = threading.Event()
 

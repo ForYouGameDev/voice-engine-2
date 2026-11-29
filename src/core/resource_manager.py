@@ -92,3 +92,17 @@ def build_plan(profile: str, power_mode: str, hw: HardwareInfo,
 
     return ResourcePlan(budget, threads, use_gpu, gpu_budget, max(60, chunk),
                         jobs, tier, warnings)
+
+
+def pick_low_ram(mode: str, need_full_mb: int, need_low_mb: int, budget_mb: int) -> tuple[bool, str]:
+    """Decide whether an engine with a low-memory mode should use it. Returns (use_low_ram, note for the user).
+    auto: only when the normal mode would not fit the current memory budget but the low-RAM mode would.
+    The note is honest: low-RAM mode (bf16 weights) trades some accuracy/speed risk for memory; not measured."""
+    if mode == "on":
+        return True, "Low-RAM mode is on (bf16 weights): uses about half the memory; speed/quality effect not measured."
+    if mode == "off":
+        return False, ""
+    if need_full_mb > budget_mb and need_low_mb <= budget_mb:
+        return True, (f"Low-RAM mode was enabled automatically: normal mode needs about {need_full_mb} MB but your "
+                      f"budget is {budget_mb} MB. Listen to the result; if quality drops, close other apps / use a larger profile.")
+    return False, ""
